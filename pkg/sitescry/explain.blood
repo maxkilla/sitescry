@@ -1,0 +1,86 @@
+/// What to do about a page: the report's facts turned into concrete next steps, most useful first.
+namespace sitescry
+
+/// The remediation steps for one report, each said once, in a useful order. An empty list means the
+/// page needs nothing special: a plain fetch works.
+pub fn explain(r: Report) -> Vec<str> {
+    let steps: Vec<str> = []
+    let action = match r.verdict { .Some(v) => v.action.clone(), .None => "" }
+    if action == ACTION_PLATFORM_API {
+        steps.push("use the platform's API instead of scraping pages: the working endpoints are under Platform API and OpenAPI above")
+    } else if action == ACTION_FETCH_TARGET {
+        steps.push("fetch the redirect target directly instead of this page")
+    } else if action == ACTION_RENDER_JS {
+        steps.push("render the page in a real browser: run sitescry with --engine auto, or fetch --browser")
+    } else if action == ACTION_RESIDENTIAL_PROXY {
+        steps.push("send requests from residential IPs, for example through a residential proxy: this client's addresses are refused or suspect")
+    } else if action == ACTION_SLOW_DOWN {
+        steps.push("slow down and spread requests over time and addresses: honor the limits shown above (rate limit headers, Retry-After, crawl-delay) and back off on 429")
+    } else if action == ACTION_PROVIDE_COOKIES {
+        steps.push("send login cookies: sitescry --cookies FILE (a browser's export) or --cookie \"name=value\"")
+    } else if action == ACTION_RESPECT_ROBOTS {
+        steps.push("robots.txt disallows this path: scrape a path it allows, or use the sitemap or an API instead")
+    } else if action == ACTION_STOP_BLOCKED {
+        steps.push("stop: a person has to solve the captcha, and sitescry does not solve captchas; use the site's API or an official export instead")
+    } else if action == ACTION_STATIC {
+        steps.push("a plain HTTP GET gets this page: no browser or proxy is needed")
+    }
+    if r.blocked {
+        let reason = match r.blocking { .Some(b) => b.reason.clone(), .None => "access_denied" }
+        match reason {
+            "captcha" => steps.push("the block is a captcha: retrying from the same address will not help")
+            "js_challenge" => steps.push("the block is a JavaScript challenge: a real browser that runs it (sitescry --engine auto) is the way past")
+            "browser_signature" => steps.push("the block is this client's browser signature: a real browser with its own network (sitescry --engine browser) may pass")
+            "rate_limited" => steps.push("the block is a rate limit: wait, then retry at a lower rate and from other addresses")
+            "ip_banned" => steps.push("this address is banned: a residential address is the way back in")
+            "country_blocked" => steps.push("the block is by country: an address in an allowed country, for example from a residential proxy, may pass")
+            "firewall_rule" | "access_denied" => steps.push("a firewall rule refuses this request: a residential address may pass, or the site may block scrapers altogether")
+            _ => {}
+        }
+        let by = match r.antibot.name { .Some(n) => n.clone(), .None => "" }
+        if !by.is_empty() && STRICT_ANTIBOTS.any({ s => s == by }) {
+            steps.push("$by fingerprints every client: keep few, steady, cookie-backed sessions instead of many fresh ones")
+        }
+    } else {
+        // Passed this time, but the site judges every request on its own.
+        let name = match r.antibot.name { .Some(n) => n.clone(), .None => "" }
+        if !name.is_empty() && STRICT_ANTIBOTS.any({ s => s == name }) {
+            steps.push("$name is active and fingerprints every client: at volume, expect challenges; keep sessions and pace steady")
+        }
+    }
+    if r.rate_limit.detected {
+        let wait = match r.rate_limit.retry_after { .Some(w) => " (Retry-After: $w)", .None => "" }
+        steps.push("the site sends rate limit headers: keep under the limit$wait")
+    }
+    if r.side_rate_limited {
+        steps.push("the site answered 429 to robots.txt or a sitemap during this scan: pause before the next one")
+    }
+    if r.retry is .Some(rt) {
+        steps.push("the page first answered ${rt.status} and loaded after a ${rt.waited_ms} ms wait: expect that delay on every request")
+    }
+    if r.robots_txt is .Some(rb) && rb.crawl_delay is .Some(d) {
+        steps.push("robots.txt asks for a crawl-delay of ${show_delay(d)} s: leave at least that long between requests")
+    }
+    if r.login_wall is .Some(lw) && lw.detected && action != ACTION_PROVIDE_COOKIES {
+        steps.push("the page sits behind a login: send cookies with --cookies or --cookie")
+    }
+    if r.js_required is .Some(true) {
+        let has_data = match r.embedded_data { .Some(e) => e.detected, .None => false }
+        let has_api = match r.api { .Some(a) => !a.endpoints.is_empty(), .None => false }
+        if has_data {
+            steps.push("the page's data is already embedded in its HTML (see Embedded data above): read that instead of rendering JavaScript")
+        } else if has_api {
+            steps.push("the page's data comes from an API (see API endpoints above): call those endpoints directly instead of rendering JavaScript")
+        }
+    }
+    dedup(steps)
+}
+
+/// The same steps without repeats, keeping the first time each was said.
+priv fn dedup(steps: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in steps {
+        if !out.contains(s) { out.push(s.clone()) }
+    }
+    out
+}

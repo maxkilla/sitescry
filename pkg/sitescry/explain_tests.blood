@@ -1,0 +1,77 @@
+namespace sitescry
+
+priv fn base_report() -> Report {
+    scan(ScanInput {
+        url: "https://a.test/", final_url: "https://a.test/", scanned_at: "", status: 200
+        headers: [], cookies: [], html: "<html><body>hi</body></html>", tree: html.parse_html("<html><body>hi</body></html>")
+        robots: .None, sitemap_candidates: [], sitemaps: [], sitemap_declared_count: 0
+    })
+}
+
+test "a plain page needs no special treatment" {
+    let steps = explain(base_report())
+    assert steps.len() == 1 && steps[0].contains("plain HTTP GET")
+}
+
+test "each blocking reason gets its own advice, captcha last resort" {
+    let r = base_report()
+    r.blocked = true
+    r.blocking = .Some(BlockingInfo { reason: "captcha", code: .None, ray_id: .None })
+    r.verdict = .Some(Verdict { strategy: STRATEGY_BLOCKED, action: ACTION_STOP_BLOCKED, reasons: ["blocked"] })
+    let steps = explain(r)
+    assert steps.any({ s => s.contains("sitescry does not solve captchas") })
+    assert steps.any({ s => s.contains("retrying from the same address will not help") })
+
+    r.blocking = .Some(BlockingInfo { reason: "js_challenge", code: .None, ray_id: .None })
+    r.verdict = .Some(Verdict { strategy: STRATEGY_JS, action: ACTION_RENDER_JS, reasons: ["challenge"] })
+    assert explain(r).any({ s => s.contains("--engine auto") })
+
+    r.blocking = .Some(BlockingInfo { reason: "ip_banned", code: .None, ray_id: .None })
+    r.verdict = .Some(Verdict { strategy: STRATEGY_RESIDENTIAL, action: ACTION_RESIDENTIAL_PROXY, reasons: ["banned"] })
+    let residential = explain(r)
+    assert residential.any({ s => s.contains("residential") && s.contains("proxy") })
+    assert residential.any({ s => s.contains("banned") })
+}
+
+test "a passed strict antibot warns about volume" {
+    let r = base_report()
+    r.antibot = AntibotInfo { detected: true, name: .Some("DataDome"), all: ["DataDome"] }
+    let steps = explain(r)
+    assert steps.any({ s => s.contains("DataDome") && s.contains("fingerprints every client") })
+}
+
+test "embedded data and APIs beat rendering JavaScript" {
+    let r = base_report()
+    r.js_required = .Some(true)
+    r.embedded_data = .Some(EmbeddedDataInfo { detected: true, sources: [Source { kind: "JSON-LD (schema.org)", selector: "script[type=\"application/ld+json\"]", size: 1000, schema_types: .None }] })
+    assert explain(r).any({ s => s.contains("already embedded") })
+    let r2 = base_report()
+    r2.js_required = .Some(true)
+    r2.api = .Some(ApiInfo { detected: true, endpoints: ["https://a.test/api/items"] })
+    assert explain(r2).any({ s => s.contains("call those endpoints directly") })
+}
+
+test "limits, crawl-delay and login walls get their own steps, without repeats" {
+    let r = base_report()
+    r.rate_limit = RateLimitInfo { detected: true, limit: .Some("5000"), remaining: .Some("4999"), reset: .None, retry_after: .Some("60"), policy: .None, headers: [] }
+    r.side_rate_limited = true
+    r.retry = .Some(Retry { status: 429, waited_ms: 1500 })
+    r.robots_txt = .Some(RobotsInfo { found: true, url: .Some("https://a.test/robots.txt"), allowed: .Some(true), crawl_delay: .Some(5.0), path: .Some("/") })
+    r.login_wall = .Some(LoginWallInfo { detected: true, kind: .Some("form"), login_available: true })
+    let steps = explain(r)
+    assert steps.any({ s => s.contains("Retry-After: 60") })
+    assert steps.any({ s => s.contains("pause before the next one") })
+    assert steps.any({ s => s.contains("1500 ms wait") })
+    assert steps.any({ s => s.contains("crawl-delay of 5.0 s") })
+    assert steps.any({ s => s.contains("send cookies") })
+    // One step each: the login-wall mention is not repeated next to the action's.
+    assert explain(r).len() == steps.len()
+}
+
+test "platform API wins the first step" {
+    let r = base_report()
+    r.verdict = .Some(Verdict { strategy: STRATEGY_API, action: ACTION_PLATFORM_API, reasons: ["api"] })
+    let steps = explain(r)
+    assert steps[0].contains("platform's API")
+    assert !steps.any({ s => s.contains("plain HTTP GET") })
+}

@@ -204,7 +204,7 @@ priv fn run(o: Options) -> u8
         }
     }
     let code = exit_code(items, o.fail_if_blocked)
-    let output = if o.ndjson { "${std.text.join([item_json_line(i) for i in items], "\n")}\n" } else if o.json { render_json(items) } else { render_text(items) }
+    let output = if o.ndjson { "${std.text.join([item_json_line(i) for i in items], "\n")}\n" } else if o.json { render_json(items) } else if o.explain { render_text_explained(items) } else { render_text(items) }
     if !o.ndjson && print(output) != 0 { code = 1 }
     if o.save is .Some(path) {
         if (try save(path, output)).is_err() {

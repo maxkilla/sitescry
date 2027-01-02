@@ -37,6 +37,25 @@ pub fn render_text(items: Vec<OutputItem>) -> str {
     "${std.text.join(parts, "\n\n")}\n"
 }
 
+/// Text reports, each followed by "How to get this page": the report's remediation steps.
+pub fn render_text_explained(items: Vec<OutputItem>) -> str {
+    let parts: Vec<str> = []
+    for i in items {
+        match i {
+            .Error { .. } => parts.push(item_text(i))
+            .Report(r) => {
+                let steps = sitescry.explain(r)
+                if steps.is_empty() { parts.push(item_text(i)) } else {
+                    let section = "How to get this page:"
+                    for n in 0..steps.len() { section.push("\n  ${n + 1}. ${steps[n]}") }
+                    parts.push("${sitescry.render_text(r)}\n$section")
+                }
+            }
+        }
+    }
+    "${std.text.join(parts, "\n\n")}\n"
+}
+
 /// A pretty JSON object for one URL, an array for several.
 pub fn render_json(items: Vec<OutputItem>) -> str {
     if items.len() == 1 { return "${item_json_pretty(items[0])}\n" }

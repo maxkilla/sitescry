@@ -48,6 +48,8 @@ Options:
   --allow-private-network   allow private and loopback addresses
   --fail-if-blocked         exit with status 3 when a page is blocked, so a pipeline can
                             check that a site can still be scraped
+  --explain                 after each text report, print "How to get this page": concrete next
+                            steps from the verdict and the page's facts
   --urls-from FILE          scan the URLs in FILE too, one a line (# starts a comment); - reads
                             them from standard input
   --ndjson                  print each report as one line of JSON as soon as its URL is
@@ -171,6 +173,8 @@ pub struct Options {
     pub doctor_checks: Option<Vec<str>> = .None
     /// doctor --strict: exit 1 when a check fails.
     pub strict: bool = false
+    /// --explain: remediation steps after each text report.
+    pub explain: bool = false
 }
 
 /// The exit status for a blocked page under --fail-if-blocked.
@@ -200,7 +204,7 @@ priv fn page_only(flag: str) -> bool {
 }
 priv fn scan_only(flag: str) -> bool {
     flag == "--search" || flag == "--save" || flag == "--save-dir" || flag == "--workers" || flag == "--fail-if-blocked" || flag == "--urls-from" || flag == "--ndjson" || flag == "--repeat"
-        || flag == "--engine" || flag == "--try-browser"
+        || flag == "--engine" || flag == "--try-browser" || flag == "--explain"
 }
 
 /// The options the MCP server takes: those that shape every request.
@@ -313,6 +317,7 @@ pub fn parse_with_settings(args: Vec<str>, move settings: Settings, env_proxy: O
                 "--output" => { if v.is_empty() { fail usage("--output needs a file") }; o.output = .Some(v.clone()) }
                 "--allow-private-network" => o.allow_private = true
                 "--fail-if-blocked" => o.fail_if_blocked = true
+                "--explain" => o.explain = true
                 "--urls-from" => { if v.is_empty() { fail usage("--urls-from needs a file, or - for standard input") }; o.urls_from = .Some(v.clone()) }
                 "--ndjson" => { o.ndjson = true; o.json = true }
                 "--respect-robots" => o.respect_robots = true

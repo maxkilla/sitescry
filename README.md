@@ -358,6 +358,7 @@ minute, as Chrome does, since an agent asks for the same few sites again and aga
 | `--cookies FILE` | A browser's cookies, as its JSON export or a cookies.txt; each goes only to its own domain |
 | `--allow-private-network` | Allow private and loopback addresses |
 | `--fail-if-blocked` | Exit with status 3 when a page is blocked |
+| `--explain` | After each text report, print "How to get this page": concrete next steps |
 | `--respect-robots` | With `--search` (and for `fetch`), ask for no page that robots.txt disallows |
 | `--version`, `--help` | Print the version or the help |
 

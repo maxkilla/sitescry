@@ -268,3 +268,11 @@ test "fetch says when Chrome may get past a refusal" {
     assert browser_advice(run_of(["fetch", "https://a.test", "--markdown", "--proxy", "http://p.test:1"])?, "https://a.test/") == ""
     assert browser_advice(Options { mode: .Mcp }, "https://a.test/") == ". scan with engine auto opens it in Chrome"
 }
+
+test "--explain is a scan option" {
+    let o = run_of(["--explain", "https://a.test"])?
+    assert o.explain && o.mode is .Scan
+    assert refused(["--explain"])
+    assert refused(["fetch", "https://a.test", "--explain"])
+    assert refused(["mcp", "--explain"])
+}
